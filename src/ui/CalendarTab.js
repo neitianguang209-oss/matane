@@ -11,7 +11,11 @@ import { MonthDots } from './HomeTab.js';
 
 const { useState, useMemo, useRef } = React;
 
-export function CalendarTab({ snap, headerRight, query }) {
+// いま選んでいる日（右下の「会う日を追加」で使う。今日より前なら日にちは空のまま）
+let selected = null;
+export const calSelected = () => selected;
+
+export function CalendarTab({ snap, headerRight, query, ui }) {
   const today = useToday();
   const holidays = useHolidays();
   const [ym, setYm] = useState(() => (query?.m && /^\d{4}-\d{2}$/.test(query.m) ? query.m : monthKey(today)));
@@ -53,6 +57,8 @@ export function CalendarTab({ snap, headerRight, query }) {
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) shift(dx < 0 ? 1 : -1);
   };
 
+  selected = sel >= today ? sel : null;
+  React.useEffect(() => () => { selected = null; }, []);
   const selPlans = byDay.get(sel) ?? [];
   const ups = upcomingPlans(snap.plans, today);
   const goal = snap.room.bookClub?.perMonth ?? 2;
@@ -100,7 +106,7 @@ export function CalendarTab({ snap, headerRight, query }) {
       </div>
       ${selPlans.map((p) => html`<${PlanCard} key=${p.id} snap=${snap} p=${p} today=${today} showCountdown=${false} />`)}
       <button class="btn block" style=${{ marginTop: selPlans.length ? '10px' : 0, borderStyle: 'dashed' }}
-        onClick=${() => go(`/r/${snap.id}/p/new?date=${sel}`)}>
+        onClick=${() => (ui?.quickAdd ? ui.quickAdd({ mode: 'plan', date: sel }) : go(`/r/${snap.id}/p/new?date=${sel}`))}>
         <${Icon} name="plus" />${selPlans.length ? 'この日にもう1つ' : 'この日に会う'}
       </button>
     </div>

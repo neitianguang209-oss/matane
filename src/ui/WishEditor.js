@@ -18,12 +18,21 @@ export function WishEditor({ roomId, id, query }) {
   const [w, setW] = useState(() => orig ? { ...orig } : {
     type: query?.type === 'do' ? 'do' : 'go',
     title: query?.title ?? '',
-    area: '', place: null, url: '', memo: '', seasons: [], until: '', emoji: '',
+    area: '', place: null, url: query?.url ?? '', memo: '', seasons: [], until: '', emoji: '',
   });
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
   const resolved = useRef(orig?.place?.gmaps ?? null);
   const set = (patch) => setW((cur) => ({ ...cur, ...patch }));
+  // 季節・期限・リンク・メモは、入っているときか開いたときだけ出す
+  const [more, setMore] = useState(() => !!(orig?.url || orig?.memo || orig?.until || orig?.seasons?.length));
+  const first = useRef(null);
+  if (first.current === null) first.current = JSON.stringify(w);
+  useEffect(() => { if (query?.url) fromMapsLink(query.url); }, []);
+  async function leave() {
+    if (JSON.stringify(w) !== first.current && !(await confirmDialog({ title: '保存せずに戻りますか？', ok: '戻る', cancel: '書き続ける' }))) return;
+    back(`/r/${roomId}/wish`);
+  }
 
   // Googleマップのリンクから場所を入れる（貼る・打つ・「リンクを貼る」ボタン）
   async function fromMapsLink(text) {
@@ -114,7 +123,7 @@ export function WishEditor({ roomId, id, query }) {
   const today = todayStr();
   const cur = seasonOfDate(today);
   return html`<div class="page no-nav">
-    <${TopBar} title=${orig ? '編集' : '行きたい・やりたいを追加'} onBack=${() => back(`/r/${roomId}/wish`)} />
+    <${TopBar} title=${orig ? '編集' : '行きたい・やりたいを追加'} onBack=${leave} />
     <div class="stack" style=${{ gap: '18px' }}>
       <${Seg} big=${true} value=${w.type} onChange=${(v) => set({ type: v })} label="種類"
         options=${[{ value: 'go', label: '📍 行きたいところ' }, { value: 'do', label: '✨ やりたいこと' }]} />
@@ -136,6 +145,7 @@ export function WishEditor({ roomId, id, query }) {
 
       <${PlaceField} w=${w} set=${set} bias=${biasFrom(snap.wishes)} linkBusy=${linkBusy} onPasteMaps=${pasteMaps} />
 
+      ${!more ? html`<button class="btn ghost block" type="button" onClick=${() => setMore(true)}><${Icon} name="chevronDown" />くわしく（いつ・期限・リンク・メモ）</button>` : html`
       <div class="field">
         <span class="label">いつやりたい？ <span class="opt">選ばなければ「いつでも」</span></span>
         <div class="season-chips">
@@ -174,7 +184,7 @@ export function WishEditor({ roomId, id, query }) {
       <div class="field">
         <label for="memo">メモ <span class="opt">任意</span></label>
         <textarea id="memo" class="input" rows="3" value=${w.memo ?? ''} placeholder="予約が必要、平日がすいてる、など" onInput=${(e) => set({ memo: e.target.value })}></textarea>
-      </div>
+      </div>`}
 
       ${orig ? html`<button class="btn ghost danger block" onClick=${remove}><${Icon} name="trash" />これを消す</button>` : null}
     </div>

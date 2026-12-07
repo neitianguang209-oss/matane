@@ -3,7 +3,7 @@ import { back, go } from '../lib/router.js';
 import { saveItem, deleteItem } from '../lib/store.js';
 import { newId } from '../lib/ids.js';
 import { todayStr, fmtDate, fmtLong, addDays, weekdayOf } from '../lib/dates.js';
-import { groupWishes, bookQueue, bookForNewClub, planForBook } from '../lib/logic.js';
+import { groupWishes, bookQueue, bookForNewClub, planForBook, linkTodos } from '../lib/logic.js';
 import { useRoom } from './hooks.js';
 import { Icon } from './icons.js';
 import { Sheet, Switch, TopBar, toast, confirmDialog, Cover } from './components.js';
@@ -26,13 +26,15 @@ export function PlanEditor({ roomId, id, query }) {
   const [p, setP] = useState(() => {
     if (orig) return { ...orig, todos: [...(orig.todos ?? [])] };
     const date = query?.date && /^\d{4}-\d{2}-\d{2}$/.test(query.date) ? query.date : '';
-    const fromWish = query?.wish ? snap.wishById.get(query.wish) : null;
     const club = query?.club === '1';
     const book = club ? (query?.book && snap.bookById.get(query.book)) || bookForNewClub(snap.books, snap.plans, today) : null;
     return {
       date, time: '', endDate: '', title: '', place: '', memo: '',
       bookClub: club, bookId: book?.id ?? null,
-      todos: fromWish ? [{ id: newId('t'), text: fromWish.title, wishId: fromWish.id }] : [],
+      todos: [
+        ...String(query?.wish ?? '').split(',').map((wid) => snap.wishById.get(wid)).filter(Boolean).map((w) => ({ id: newId('t'), text: w.title, wishId: w.id })),
+        ...(query?.todo ? [{ id: newId('t'), text: query.todo, wishId: null }] : []),
+      ],
     };
   });
   const [multi, setMulti] = useState(!!(orig?.endDate && orig.endDate !== orig.date));
@@ -40,6 +42,13 @@ export function PlanEditor({ roomId, id, query }) {
   const [bookOpen, setBookOpen] = useState(false);
   const [text, setText] = useState('');
   const set = (patch) => setP((cur) => ({ ...cur, ...patch }));
+  const [more, setMore] = useState(() => !!(orig?.time || orig?.place || orig?.title || orig?.memo || (orig?.endDate && orig.endDate !== orig.date)));
+  const first = React.useRef(null);
+  if (first.current === null) first.current = JSON.stringify(p);
+  async function leave() {
+    if ((text.trim() || JSON.stringify(p) !== first.current) && !(await confirmDialog({ title: '保存せずに戻りますか？', ok: '戻る', cancel: '書き続ける' }))) return;
+    back(`/r/${roomId}/cal`);
+  }
 
   if (id && !orig) {
     return html`<div class="page no-nav"><${TopBar} title="会う日" onBack=${() => back(`/r/${roomId}/cal`)} />
@@ -71,7 +80,7 @@ export function PlanEditor({ roomId, id, query }) {
   function save() {
     if (!ok) return;
     const pendingText = text.trim();
-    const todos = pendingText ? [...p.todos, { id: newId('t'), text: pendingText, wishId: null }] : p.todos;
+    const todos = linkTodos(pendingText ? [...p.todos, { id: newId('t'), text: pendingText, wishId: null }] : p.todos, snap.wishes);
     // 同じ日・同じ本の読書会がもうあるなら、新しく作らずにそちらを開く（二重登録を防ぐ）
     if (!orig && p.bookClub && p.bookId) {
       const same = snap.plans.find((x) => x.bookClub && x.bookId === p.bookId && x.date === p.date);
@@ -109,7 +118,7 @@ export function PlanEditor({ roomId, id, query }) {
 
   const sat = nextWeekday(today, 6), sun = nextWeekday(today, 0);
   return html`<div class="page no-nav">
-    <${TopBar} title=${orig ? '予定を編集' : '会う日を決める'} onBack=${() => back(`/r/${roomId}/cal`)} />
+    <${TopBar} title=${orig ? '予定を編集' : '会う日を決める'} onBack=${leave} />
     <div class="stack" style=${{ gap: '18px' }}>
       <div class="card stack">
         <div class="field">
@@ -120,27 +129,6 @@ export function PlanEditor({ roomId, id, query }) {
               <button key=${l} type="button" class="chip" style=${{ minHeight: '32px', fontSize: '13px' }} onClick=${() => set({ date: d })}>${l}<span class="faint num">${fmtDate(d, { weekday: false })}</span></button>`)}
           </div>` : html`<div class="small bold" style=${{ paddingLeft: '2px' }}>${fmtLong(p.date)}</div>`}
         </div>
-        <div class="row" style=${{ alignItems: 'flex-end' }}>
-          <div class="field grow"><label for="pt">集合時間 <span class="opt">任意</span></label>
-            <input id="pt" type="time" class="input" value=${p.time ?? ''} step="900" onInput=${(e) => set({ time: e.target.value })} /></div>
-          ${p.time ? html`<button class="btn soft small" style=${{ marginBottom: '6px' }} onClick=${() => set({ time: '' })}>なし</button>` : null}
-        </div>
-        <${Switch} on=${multi} onChange=${(v) => { setMulti(v); if (v && !p.endDate && p.date) set({ endDate: addDays(p.date, 1) }); }} sub="旅行など、何日か続くとき">何日か続く</${Switch}>
-        ${multi ? html`<div class="field"><label for="pe">最後の日</label>
-          <input id="pe" type="date" class="input" value=${p.endDate ?? ''} min=${p.date} onInput=${(e) => set({ endDate: e.target.value })} /></div>` : null}
-      </div>
-
-      <div class="card stack" style=${p.bookClub ? { borderColor: 'var(--book-soft-2)', background: '#fbfdfc' } : null}>
-        <${Switch} on=${!!p.bookClub} onChange=${setClub} sub="この日に本の話をする">📚 読書会をやる</${Switch}>
-        ${p.bookClub ? html`<button class="book-row" onClick=${() => setBookOpen(true)} style=${{ padding: '4px 0' }}>
-          ${book ? html`<${Cover} book=${book} width=${44} />` : html`<div class="cover" style=${{ '--w': '44px', display: 'grid', placeItems: 'center', fontSize: '20px', boxShadow: 'none', border: '1.5px dashed var(--book-soft-2)', background: 'var(--book-soft)' }}>?</div>`}
-          <span class="info">
-            <span class="kick" style=${{ display: 'block' }}>語る本</span>
-            <span class="bold" style=${{ display: 'block' }}>${book ? `『${book.title}』` : 'まだ決まっていません'}</span>
-            <span class="tiny muted">${book ? 'タップで変更' : 'タップして選ぶ（あとで決めてもOK）'}</span>
-          </span>
-          <${Icon} name="chevronRight" size=${18} />
-        </button>` : null}
       </div>
 
       <div class="field">
@@ -168,12 +156,36 @@ export function PlanEditor({ roomId, id, query }) {
         </div>
       </div>
 
+      <div class="card stack" style=${p.bookClub ? { borderColor: 'var(--book-soft-2)', background: '#fbfdfc' } : null}>
+        <${Switch} on=${!!p.bookClub} onChange=${setClub} sub="この日に本の話をする">📚 読書会をやる</${Switch}>
+        ${p.bookClub ? html`<button class="book-row" onClick=${() => setBookOpen(true)} style=${{ padding: '4px 0' }}>
+          ${book ? html`<${Cover} book=${book} width=${44} />` : html`<div class="cover" style=${{ '--w': '44px', display: 'grid', placeItems: 'center', fontSize: '20px', boxShadow: 'none', border: '1.5px dashed var(--book-soft-2)', background: 'var(--book-soft)' }}>?</div>`}
+          <span class="info">
+            <span class="kick" style=${{ display: 'block' }}>語る本</span>
+            <span class="bold" style=${{ display: 'block' }}>${book ? `『${book.title}』` : 'まだ決まっていません'}</span>
+            <span class="tiny muted">${book ? 'タップで変更' : 'タップして選ぶ（あとで決めてもOK）'}</span>
+          </span>
+          <${Icon} name="chevronRight" size=${18} />
+        </button>` : null}
+      </div>
+
+      ${!more ? html`<button class="btn ghost block" type="button" onClick=${() => setMore(true)}><${Icon} name="chevronDown" />くわしく（時間・場所・何日か・メモ）</button>` : html`
+      <div class="card stack">
+        <div class="row" style=${{ alignItems: 'flex-end' }}>
+          <div class="field grow"><label for="pt">集合時間 <span class="opt">任意</span></label>
+            <input id="pt" type="time" class="input" value=${p.time ?? ''} step="900" onInput=${(e) => set({ time: e.target.value })} /></div>
+          ${p.time ? html`<button class="btn soft small" style=${{ marginBottom: '6px' }} onClick=${() => set({ time: '' })}>なし</button>` : null}
+        </div>
+        <${Switch} on=${multi} onChange=${(v) => { setMulti(v); if (v && !p.endDate && p.date) set({ endDate: addDays(p.date, 1) }); }} sub="旅行など、何日か続くとき">何日か続く</${Switch}>
+        ${multi ? html`<div class="field"><label for="pe">最後の日</label>
+          <input id="pe" type="date" class="input" value=${p.endDate ?? ''} min=${p.date} onInput=${(e) => set({ endDate: e.target.value })} /></div>` : null}
+      </div>
       <div class="field"><label for="pp">場所 <span class="opt">集合場所・エリア</span></label>
         <input id="pp" class="input" value=${p.place ?? ''} placeholder="例）渋谷ハチ公前" onInput=${(e) => set({ place: e.target.value })} /></div>
       <div class="field"><label for="ptl">タイトル <span class="opt">なければ「やること」から自動で</span></label>
         <input id="ptl" class="input" value=${p.title ?? ''} placeholder="例）誕生日おめでとう会" onInput=${(e) => set({ title: e.target.value })} /></div>
       <div class="field"><label for="pm">メモ <span class="opt">任意</span></label>
-        <textarea id="pm" class="input" rows="3" value=${p.memo ?? ''} placeholder="予約した、持ち物、など" onInput=${(e) => set({ memo: e.target.value })}></textarea></div>
+        <textarea id="pm" class="input" rows="3" value=${p.memo ?? ''} placeholder="予約した、持ち物、など" onInput=${(e) => set({ memo: e.target.value })}></textarea></div>`}
 
       ${orig ? html`<button class="btn ghost danger block" onClick=${remove}><${Icon} name="trash" />この予定を消す</button>` : null}
     </div>

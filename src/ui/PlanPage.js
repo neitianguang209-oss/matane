@@ -1,8 +1,9 @@
-import { html } from '../lib/html.js';
+import { html, React } from '../lib/html.js';
 import { back, go } from '../lib/router.js';
 import { saveItem } from '../lib/store.js';
+import { newId } from '../lib/ids.js';
 import { fmtLong, fmtDate, countdown } from '../lib/dates.js';
-import { planEnd, planTitle, bookQueue } from '../lib/logic.js';
+import { planEnd, planTitle, bookQueue, linkTodos } from '../lib/logic.js';
 import { googleCalendarUrl, icsText, lineText, lineShareUrl, downloadFile, mapsUrl } from '../lib/share.js';
 import { useRoom, useToday } from './hooks.js';
 import { Icon } from './icons.js';
@@ -14,6 +15,7 @@ export function PlanPage({ roomId, id }) {
   const { snap } = useRoom(roomId);
   const today = useToday();
   const p = snap.planById.get(id);
+  const [text, setText] = React.useState('');
   if (!p) {
     return html`<div class="page no-nav"><${TopBar} title="会う日" onBack=${() => back(`/r/${roomId}/cal`)} />
       <div class="empty"><div class="e">🫥</div><div class="t">見つかりませんでした</div><div class="small">消されたのかもしれません。</div></div></div>`;
@@ -25,14 +27,22 @@ export function PlanPage({ roomId, id }) {
   const ctx = { ...snap, roomId, me: snap.me };
   const todos = p.todos ?? [];
 
+  // 日が過ぎて自動で「やった」になったものは、チェックが付いて見える
+  const isDone = (t) => !!t.done || (!!t.wishId && snap.wishById.get(t.wishId)?.donePlanId === p.id);
+  function addTodo() {
+    const v = text.trim();
+    if (!v) return;
+    saveItem(roomId, { ...p, todos: [...todos, ...linkTodos([{ id: newId('t'), text: v, wishId: null }], snap.wishes)] });
+    setText('');
+  }
   function toggleTodo(t) {
-    const done = !t.done;
+    const done = !isDone(t);
     saveItem(roomId, { ...p, todos: todos.map((x) => (x.id === t.id ? { ...x, done } : x)) });
     if (done) celebrate();
     if (t.wishId) {
       const w = snap.wishById.get(t.wishId);
       if (w && done && !w.doneAt) saveItem(roomId, { ...w, doneAt: p.date, donePlanId: p.id });
-      if (w && !done && w.donePlanId === p.id) saveItem(roomId, { ...w, doneAt: null, donePlanId: null });
+      if (w && !done && w.donePlanId === p.id) saveItem(roomId, { ...w, doneAt: null, donePlanId: null, reopenedAt: todayStr() });
     }
   }
   function ics() {
@@ -79,25 +89,29 @@ export function PlanPage({ roomId, id }) {
         <span class="grow"><span class="t" style=${{ display: 'block' }}>語る本がまだ決まっていません</span><span class="s">タップして本を選ぶ</span></span>
       </button>`}` : null}
 
-    <h2 class="section">この日やること ${todos.length ? html`<span class="aside">${todos.filter((t) => t.done).length}/${todos.length}</span>` : null}</h2>
+    <h2 class="section">この日やること ${todos.length ? html`<span class="aside">${todos.filter(isDone).length}/${todos.length}</span>` : null}</h2>
     ${todos.length ? html`<div class="list">
       ${todos.map((t) => {
         const w = t.wishId ? snap.wishById.get(t.wishId) : null;
+        const done = isDone(t);
         return html`<div class="todo" key=${t.id}>
-          <button class=${'check-row' + (t.done ? ' on' : '')} style=${{ width: 'auto', padding: 0 }} onClick=${() => toggleTodo(t)} aria-pressed=${!!t.done} aria-label=${(t.done ? 'やった：' : 'まだ：') + (w?.title ?? t.text)}>
+          <button class=${'check-row' + (done ? ' on' : '')} style=${{ width: 'auto', padding: 0 }} onClick=${() => toggleTodo(t)} aria-pressed=${done} aria-label=${(done ? 'やった：' : 'まだ：') + (w?.title ?? t.text)}>
             <span class="box"><${Icon} name="check" stroke=${3} /></span>
           </button>
           ${w ? html`<button class="row grow" style=${{ background: 'none', border: 0, padding: 0, textAlign: 'left', gap: '10px' }} onClick=${() => go(`/r/${roomId}/w/${w.id}`)}>
             <span class="em">${wishEmoji(w)}</span>
-            <span class="grow"><span class="tt" style=${{ display: 'block', textDecoration: t.done ? 'line-through' : 'none', color: t.done ? 'var(--ink-2)' : undefined }}>${w.title}</span>
+            <span class="grow"><span class="tt" style=${{ display: 'block', textDecoration: done ? 'line-through' : 'none', color: done ? 'var(--ink-2)' : undefined }}>${w.title}</span>
               ${w.area ? html`<span class="sub">${w.area}</span>` : null}</span>
             <${Icon} name="chevronRight" size=${16} />
-          </button>` : html`<span class="grow tt" style=${{ textDecoration: t.done ? 'line-through' : 'none', color: t.done ? 'var(--ink-2)' : undefined }}>${t.text}</span>`}
+          </button>` : html`<span class="grow tt" style=${{ textDecoration: done ? 'line-through' : 'none', color: done ? 'var(--ink-2)' : undefined }}>${t.text}</span>`}
         </div>`;
       })}
-    </div>` : html`<button class="btn block" style=${{ borderStyle: 'dashed' }} onClick=${() => go(`/r/${roomId}/p/${p.id}/edit`)}>
-      <${Icon} name="plus" />やることを入れる
-    </button>`}
+    </div>` : null}
+    <div class="row" style=${{ gap: '8px', marginTop: todos.length ? '8px' : 0 }}>
+      <input class="input grow" value=${text} enterkeyhint="done" placeholder="やることを足す（Enterで追加）" aria-label="やることを足す"
+        onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addTodo(); } }} />
+      <button class="btn soft" style=${{ flex: 'none' }} disabled=${!text.trim()} onClick=${addTodo} aria-label="追加"><${Icon} name="plus" /></button>
+    </div>
 
     ${p.memo ? html`<h2 class="section">メモ</h2><div class="card pre" style=${{ lineHeight: 1.8 }}>${p.memo}</div>` : null}
 

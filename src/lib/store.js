@@ -12,7 +12,7 @@ import { newRoomId, newId } from './ids.js';
 import { pickPhoto, periodKey, tapRotates } from './photos.js';
 import { currentPass } from './pass.js';
 import { todayStr } from './dates.js';
-import { withAutoDone } from './logic.js';
+import { withAutoDone, withAutoDoneWishes } from './logic.js';
 
 const K_INDEX = 'index';
 const K_OUTBOX = 'outbox';
@@ -147,14 +147,15 @@ export function getRoom(id) {
     return { ...m, _photos: mine, _photo: cur?.data ?? m.photo ?? null, _photoId: cur?.id ?? null };
   });
   const books = withAutoDone(live.book, live.plan, today);
+  const wishes = withAutoDoneWishes(live.wish, live.plan, today);
   const snap = {
     id,
     _day: today,
     room: e.room,
     members,
     memberById: new Map(members.map((m) => [m.id, m])),
-    wishes: live.wish,
-    wishById: new Map(live.wish.map((w) => [w.id, w])),
+    wishes,
+    wishById: new Map(wishes.map((w) => [w.id, w])),
     plans: live.plan,
     planById: new Map(live.plan.map((p) => [p.id, p])),
     books,

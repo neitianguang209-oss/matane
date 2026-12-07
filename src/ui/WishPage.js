@@ -39,7 +39,7 @@ export function WishPage({ roomId, id }) {
     toast('やったね！「やったこと」に入れたよ', { action: '元に戻す', onAction: () => { const cur = getItem(roomId, w.id); if (cur) saveItem(roomId, { ...cur, ...prev }); } });
   }
   function undoDone() {
-    saveItem(roomId, { ...w, doneAt: null, donePlanId: null });
+    saveItem(roomId, { ...w, doneAt: null, donePlanId: null, reopenedAt: todayStr() });
     toast('やりたいことリストに戻したよ');
   }
 

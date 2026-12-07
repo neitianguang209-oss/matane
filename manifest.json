@@ -8,6 +8,8 @@
   "display": "standalone",
   "background_color": "#fbfaf8",
   "theme_color": "#fbfaf8",
+  "share_target": { "action": "./", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } },
+  "shortcuts": [{ "name": "ひとこと追加", "url": "./?quick=1", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }],
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

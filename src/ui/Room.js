@@ -16,6 +16,8 @@ import { DiceSheet } from './Dice.js';
 import { BookAddSheet } from './BookAdd.js';
 import { isNewFromOther } from './rows.js';
 import { PhotoViewer } from './photo.js';
+import { QuickAddSheet } from './QuickAdd.js';
+import { calSelected } from './CalendarTab.js';
 
 const { useState, useEffect } = React;
 
@@ -31,7 +33,7 @@ export function Room({ roomId, tab, query }) {
   const online = useOnline();
   const { me, other } = usePair(snap);
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
+  const [quick, setQuick] = useState(null);     // ひとこと追加 { mode, date, text, url }
   const [diceOpen, setDiceOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
@@ -39,20 +41,21 @@ export function Room({ roomId, tab, query }) {
   const pass = usePass();
   const base = '/r/' + roomId;
 
-  // ?invite=1（部屋をつくった直後）・?add=1（「次々回の本を決めよう」から）でシートを開き、URLからは消す
+  // ?invite=1（部屋をつくった直後）・?add=1（「次々回の本を決めよう」から）・?quick=1（共有・ショートカットから）でシートを開き、URLからは消す
   useEffect(() => {
-    if (query?.invite !== '1' && query?.add !== '1') return;
+    if (query?.invite !== '1' && query?.add !== '1' && query?.quick !== '1') return;
     if (query.invite === '1') setInviteOpen(true);
     if (query.add === '1') setBookOpen(true);
+    if (query.quick === '1') setQuick({ text: query.text || '', url: query.url || '' });
     go(base + (tab === 'home' ? '' : '/' + tab), { replace: true });
-  }, [query?.invite, query?.add]);
+  }, [query?.invite, query?.add, query?.quick]);
 
   const hasNew = snap.wishes.some((w) => isNewFromOther(w, snap));
   const ui = {
     openDice: () => setDiceOpen(true),
     openInvite: () => setInviteOpen(true),
     openBookAdd: () => setBookOpen(true),
-    openAdd: () => setAddOpen(true),
+    quickAdd: (o = {}) => setQuick(o),
     openRooms: () => setRoomsOpen(true),
   };
 
@@ -63,14 +66,14 @@ export function Room({ roomId, tab, query }) {
 
   let body;
   if (tab === 'wish') body = html`<${WishTab} snap=${snap} headerRight=${headerRight} ui=${ui} />`;
-  else if (tab === 'cal') body = html`<${CalendarTab} snap=${snap} headerRight=${headerRight} query=${query} />`;
+  else if (tab === 'cal') body = html`<${CalendarTab} snap=${snap} headerRight=${headerRight} query=${query} ui=${ui} />`;
   else if (tab === 'book') body = html`<${BookTab} snap=${snap} headerRight=${headerRight} ui=${ui} />`;
   else body = html`<${HomeTab} snap=${snap} headerRight=${headerRight} ui=${ui} />`;
 
   const fab = {
-    home: html`<button class="fab" onClick=${() => setAddOpen(true)} aria-label="追加"><${Icon} name="plus" />追加</button>`,
-    wish: html`<button class="fab" onClick=${() => go(base + '/w/new?type=' + listType())}><${Icon} name="plus" />追加</button>`,
-    cal: html`<button class="fab" onClick=${() => go(base + '/p/new')}><${Icon} name="calendarPlus" />会う日を追加</button>`,
+    home: html`<button class="fab" onClick=${() => setQuick({})} aria-label="追加"><${Icon} name="plus" />追加</button>`,
+    wish: html`<button class="fab" onClick=${() => setQuick({ mode: listType() })}><${Icon} name="plus" />追加</button>`,
+    cal: html`<button class="fab" onClick=${() => setQuick({ mode: 'plan', date: calSelected() })}><${Icon} name="calendarPlus" />会う日を追加</button>`,
     book: html`<button class="fab book" onClick=${() => setBookOpen(true)}><${Icon} name="plus" />本を追加</button>`,
   }[tab] ?? null;
 
@@ -86,13 +89,12 @@ export function Room({ roomId, tab, query }) {
       </a>`)}
     </div></nav>
 
-    <${AddMenu} open=${addOpen} onClose=${() => setAddOpen(false)} base=${base}
-      onBook=${() => { setAddOpen(false); setBookOpen(true); }} onDice=${() => { setAddOpen(false); setDiceOpen(true); }} />
     <${InviteSheet} open=${inviteOpen} onClose=${() => setInviteOpen(false)} snap=${snap} />
     <${DiceSheet} open=${diceOpen} onClose=${() => setDiceOpen(false)} snap=${snap} />
     <${PhotoViewer} open=${viewOpen} onClose=${() => setViewOpen(false)} snap=${snap} initial=${other?.id ?? snap.me}
       onEdit=${() => go(base + '/settings')} />
     <${RoomsSheet} open=${roomsOpen} onClose=${() => setRoomsOpen(false)} current=${roomId} />
+    <${QuickAddSheet} open=${!!quick} onClose=${() => setQuick(null)} snap=${snap} init=${quick} onBook=${() => setBookOpen(true)} />
     <${BookAddSheet} open=${bookOpen} onClose=${() => setBookOpen(false)} snap=${snap} />
   </div>`;
 }
@@ -122,18 +124,4 @@ function AvatarTap({ roomId, members, onView }) {
       ${members.filter(Boolean).map((m) => html`<${Avatar} key=${m.id} m=${m} size="sm" />`)}
     </span>
   </button>`;
-}
-
-function AddMenu({ open, onClose, base, onBook, onDice }) {
-  const item = (ic, bg, t, s, onClick) => html`<button class="menu-item" onClick=${onClick}>
-    <span class="ic" style=${{ background: bg }}>${ic}</span>
-    <span class="grow"><span class="t" style=${{ display: 'block' }}>${t}</span><span class="s">${s}</span></span>
-    <${Icon} name="chevronRight" size=${18} />
-  </button>`;
-  return html`<${Sheet} open=${open} onClose=${onClose} title="なにを追加する？">
-    ${item('📍', 'var(--accent-soft)', '行きたいところ・やりたいこと', 'やりたいことリストに入れておく', () => { onClose(); go(base + '/w/new'); })}
-    ${item('📅', '#fff4e0', '会う日', '日にちと、その日にやること', () => { onClose(); go(base + '/p/new'); })}
-    ${item('📚', 'var(--book-soft)', '読書会の本', '次回・次々回に読む本', onBook)}
-    ${item('🌠', 'linear-gradient(135deg, var(--night), var(--night-2))', '流れ星におまかせ', '迷ったら、やりたいことリストから1つ選んでもらう', onDice)}
-  <//>`;
 }

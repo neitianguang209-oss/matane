@@ -47,7 +47,7 @@ export function HomeTab({ snap, headerRight, ui }) {
       <${Icon} name="chevronRight" />
     </button>` : null}
 
-    <${NextHero} snap=${snap} upcoming=${upcoming} today=${today} other=${other} />
+    <${NextHero} snap=${snap} upcoming=${upcoming} today=${today} other=${other} ui=${ui} />
 
 
     ${news.length ? html`<h2 class="section">${other?.name ?? '相手'}から届いたもの <span class="badge new">NEW</span></h2>
@@ -66,7 +66,7 @@ export function HomeTab({ snap, headerRight, ui }) {
     <h2 class="section">読書会 <button class="aside-btn" onClick=${() => go(`/r/${snap.id}/book`)}>くわしく<${Icon} name="chevronRight" /></button></h2>
     <${ClubCard} snap=${snap} today=${today} ui=${ui} />
 
-    <${SeasonSection} snap=${snap} groups=${groups} season=${season} today=${today} />
+    <${SeasonSection} snap=${snap} groups=${groups} season=${season} today=${today} ui=${ui} />
     <button class="dice-btn" onClick=${ui.openDice}>
       <${Sparkles} kind="small" />
       <span class="ic">🌠</span>
@@ -94,10 +94,10 @@ function greeting(today, next) {
   return `次は${fmtDate(next.date)}だね`;
 }
 
-function NextHero({ snap, upcoming, today, other }) {
+function NextHero({ snap, upcoming, today, other, ui }) {
   const p = upcoming[0];
   if (!p) {
-    return html`<button class="hero empty-hero" onClick=${() => go(`/r/${snap.id}/p/new`)}>
+    return html`<button class="hero empty-hero" onClick=${() => ui.quickAdd({ mode: 'plan' })}>
       <div style=${{ fontSize: '34px' }}>🌈</div>
       <div class="round bold" style=${{ fontSize: '17px', marginTop: '4px' }}>次に会う日を決めよう</div>
       <div class="small muted" style=${{ marginTop: '2px' }}>${other?.name ? `${other.name}と` : ''}次に会う日と、やりたいことを入れておけます</div>
@@ -209,13 +209,13 @@ export function BookLine({ snap, b, no, label, today, small = false }) {
   </button>`;
 }
 
-function SeasonSection({ snap, groups, season, today }) {
+function SeasonSection({ snap, groups, season, today, ui }) {
   const now = groups.now;
   const list = now.length ? now : groups.anytime;
   const title = now.length ? `${season.emoji} 今がちょうどいい` : '⏳ いつでもできること';
   if (!list.length) {
     return html`<h2 class="section">${season.emoji} やりたいことリスト</h2>
-      <button class="hero empty-hero" onClick=${() => go(`/r/${snap.id}/w/new`)}>
+      <button class="hero empty-hero" onClick=${() => ui.quickAdd({})}>
         <div style=${{ fontSize: '30px' }}>🌟</div>
         <div class="round bold" style=${{ fontSize: '16px', marginTop: '4px' }}>行きたいところ・やりたいことを書こう</div>
         <div class="small muted">${season.label}にやりたいこと、期間限定のイベント、行ってみたいお店…</div>
@@ -226,6 +226,6 @@ function SeasonSection({ snap, groups, season, today }) {
     <div class="hscroll">
       ${list.slice(0, 8).map(({ w }) => html`<${WishTile} key=${w.id} snap=${snap} w=${w} today=${today} />`)}
       ${list.length > 8 ? html`<button class="wish-tile more" onClick=${() => go(`/r/${snap.id}/wish`)}>ほか${list.length - 8}件<${Icon} name="chevronRight" size=${18} /></button>` : null}
-      <button class="wish-tile more" onClick=${() => go(`/r/${snap.id}/w/new`)}><${Icon} name="plus" />追加</button>
+      <button class="wish-tile more" onClick=${() => ui.quickAdd({})}><${Icon} name="plus" />追加</button>
     </div>`;
 }

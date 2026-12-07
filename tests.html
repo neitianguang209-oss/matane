@@ -152,6 +152,31 @@
       eq(L.planTitle({ todos: [] }, {}), '会う日');
     });
 
+    // ---- ひとこと追加 ----
+    t('extractDate 相対・日付・曜日', () => {
+      const f = (s) => { const r = L.extractDate(s, '2026-12-07'); return [r.date, r.rest]; };
+      eq(f('明日 ランチ'), ['2026-12-08', 'ランチ']);
+      eq(f('12/20 映画'), ['2026-12-20', '映画']);
+      eq(f('12月20日に映画'), ['2026-12-20', '映画']);
+      eq(f('1/5 初詣'), ['2027-01-05', '初詣']);
+      eq(f('土曜にカフェ'), ['2026-12-12', 'カフェ']);
+      eq(f('来週の金曜 飲み'), ['2026-12-18', '飲み']);
+      eq(f('ランチは明日'), ['2026-12-08', 'ランチ']);
+      eq(f('25日 買い物'), ['2026-12-25', '買い物']);
+      eq(f('鎌倉のしらす丼'), [null, '鎌倉のしらす丼']);
+      eq(f('3日間の旅行'), [null, '3日間の旅行']);
+    });
+    t('splitUrl', () => eq(L.splitUrl('ここ行きたい https://maps.app.goo.gl/abc'), { url: 'https://maps.app.goo.gl/abc', rest: 'ここ行きたい' }));
+    t('linkTodos 同じ名前はやりたいことにつなぐ', () => {
+      const out = L.linkTodos([{ id: 't1', text: 'パンケーキ ', wishId: null }, { id: 't2', text: '買い物', wishId: null }], [{ id: 'w1', title: 'ぱんけーき' }]);
+      eq([out[0].wishId, out[1].wishId], ['w1', null]);
+    });
+    t('withAutoDoneWishes 日が過ぎたら「やった」・戻したら付かない', () => {
+      const ps = [P('p1', '2026-10-01', { todos: [{ wishId: 'a' }, { wishId: 'b' }] }), P('p2', today, { todos: [{ wishId: 'c' }] })];
+      const out = L.withAutoDoneWishes([{ id: 'a' }, { id: 'b', reopenedAt: '2026-10-02' }, { id: 'c' }], ps, today);
+      eq(out.map((w) => w.doneAt ?? null), ['2026-10-01', null, null]);
+    });
+
     // ---- その他 ----
     t('guessEmoji', () => eq([guessEmoji('鎌倉のカフェ', 'go'), guessEmoji('ハンバーグ', 'go'), guessEmoji('温泉旅行', 'go'), guessEmoji('何か', 'do')], ['☕', '📍', '♨️', '✨']));
     t('normalizeIsbn', () => eq([normalizeIsbn('978-4-06-293438-1'), normalizeIsbn('4062934388')], ['9784062934381', '9784062934381']));

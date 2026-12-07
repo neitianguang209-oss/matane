@@ -780,3 +780,15 @@ input[type='range'] { width: 100%; accent-color: var(--book); }
 @media (prefers-reduced-motion: reduce) { .avatars.flip .avatar.photo, .viewer-big.flip { animation: none; } }
 .icon-btn { position: relative; }
 .icon-btn > .dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+
+/* ひとこと追加 */
+.qa-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.qa-date-input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.qa-added { margin-top: 14px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); display: flex; flex-direction: column; gap: 4px; }
+.home-head .name { white-space: nowrap; flex-shrink: 0; }
+.qa-modes { flex-wrap: nowrap; }
+.qa-modes .chip { flex: 1 1 auto; justify-content: center; padding-left: 6px; padding-right: 6px; font-size: 13px; white-space: nowrap; }
+@media (max-width: 350px) { .qa-modes .chip { font-size: 12px; padding-left: 4px; padding-right: 4px; } }
+.sync-dot { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-head .name.grow { min-width: max-content; }
+.sheet .input.title-input { font-size: 17px; min-width: 0; }

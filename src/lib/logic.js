@@ -153,3 +153,116 @@ export function planTitle(p, { wishById, bookById } = {}) {
 }
 
 export { seasonById };
+
+// ---------------------------------------------------------------------
+// やりたいこと：会う日の「やること」に入れて、その日が過ぎたら「やった」に（押し忘れても進む）
+//   「まだ」に戻した日（reopenedAt）より前の日は数えない。保存はしない（_autoDone は保存時に捨てられる）
+// ---------------------------------------------------------------------
+export function withAutoDoneWishes(wishes, plans, today = todayStr()) {
+  const last = new Map();   // wishId -> いちばん最近の終わった日の予定
+  for (const p of plans) {
+    if (p.deleted || planEnd(p) >= today) continue;
+    for (const t of p.todos ?? []) {
+      if (!t.wishId) continue;
+      const cur = last.get(t.wishId);
+      if (!cur || cur.date < p.date) last.set(t.wishId, p);
+    }
+  }
+  return wishes.map((w) => {
+    const p = last.get(w.id);
+    if (w.doneAt || !p) return w;
+    if (w.reopenedAt && p.date < w.reopenedAt) return w;
+    return { ...w, doneAt: p.date, donePlanId: p.id, _autoDone: true };
+  });
+}
+
+// 自由に書いた「やること」が、やりたいことリストのどれかと同じなら、それとつなぐ
+const foldKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase()
+  .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+  .replace(/[\s　。、！!？?・「」『』]+/g, '');
+export function matchWish(text, wishes) {
+  const k = foldKey(text);
+  if (k.length < 2) return null;
+  return wishes.find((w) => !w.doneAt && foldKey(w.title) === k) ?? null;
+}
+export function linkTodos(todos, wishes) {
+  return (todos ?? []).map((t) => {
+    if (t.wishId || !t.text) return t;
+    const w = matchWish(t.text, wishes);
+    return w ? { ...t, wishId: w.id, text: w.title } : t;
+  });
+}
+
+// ---------------------------------------------------------------------
+// ひとこと入力から日にちを読む：「明日 ランチ」「12/20 映画」「土曜にカフェ」「来週の金曜 飲み」
+//   返り値 { date: 'YYYY-MM-DD' | null, rest: 日にちを取ったあとの言葉 }
+// ---------------------------------------------------------------------
+const WD_JA = { 日: 0, 月: 1, 火: 2, 水: 3, 木: 4, 金: 5, 土: 6 };
+function pad(n) { return String(n).padStart(2, '0'); }
+function ymd(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function nextWd(today, wd, { nextWeek = false, thisWeek = false } = {}) {
+  const [y, m, d] = today.split('-').map(Number);
+  const base = new Date(y, m - 1, d);
+  const cur = base.getDay();
+  let add = (wd - cur + 7) % 7;
+  if (nextWeek) {
+    // 来週＝次の月曜から始まる週
+    const toMon = ((1 - cur + 7) % 7) || 7;
+    add = toMon + ((wd + 6) % 7);
+  } else if (!thisWeek && add === 0) add = 7;
+  base.setDate(base.getDate() + add);
+  return ymd(base);
+}
+export function extractDate(text, today = todayStr()) {
+  const s = String(text ?? '');
+  // 日にちの部分（start から len 文字）を抜いて、前後の「に・は」などを整える
+  const cut = (start, len) => {
+    const before = s.slice(0, start).replace(/\s*(は|を|、|,)\s*$/, '');
+    const after = s.slice(start + len).replace(/^\s*(に|は|で|の|、|,)(?=[^ぁ-ゖ]|$)/, '');
+    return (before + ' ' + after).replace(/[\s　]+/g, ' ').trim();
+  };
+  const [ty, tm, td] = today.split('-').map(Number);
+  const rel = [['今日', 0], ['きょう', 0], ['明日', 1], ['あした', 1], ['明後日', 2], ['あさって', 2]];
+  for (const [w, n] of rel) {
+    const i = s.indexOf(w);
+    if (i >= 0) {
+      const d = new Date(ty, tm - 1, td + n);
+      return { date: ymd(d), rest: cut(i, w.length) };
+    }
+  }
+  // 12/20, 12月20日, 2027/1/5
+  let m = s.match(/(?:(\d{4})[\/\-年])?\s*(\d{1,2})\s*[\/月]\s*(\d{1,2})\s*日?(?:\s*[（(]?[日月火水木金土][）)]?)?/);
+  if (m) {
+    const mo = Number(m[2]), da = Number(m[3]);
+    if (mo >= 1 && mo <= 12 && da >= 1 && da <= 31) {
+      let y = m[1] ? Number(m[1]) : ty;
+      let d = new Date(y, mo - 1, da);
+      if (!m[1] && ymd(d) < today && (tm - mo) >= 2) d = new Date(y + 1, mo - 1, da);   // 「1/5」と書いたら来年の1/5
+      return { date: ymd(d), rest: cut(m.index, m[0].length) };
+    }
+  }
+  // 来週の金曜・今週の土曜・次の日曜・土曜日・土曜
+  m = s.match(/(来週|今週|次)?の?\s*([日月火水木金土])曜日?/);
+  if (m) {
+    const date = nextWd(today, WD_JA[m[2]], { nextWeek: m[1] === '来週', thisWeek: m[1] === '今週' });
+    return { date, rest: cut(m.index, m[0].length) };
+  }
+  // 20日（今月。過ぎていたら来月）
+  m = s.match(/(^|[\s　])(\d{1,2})日(?![間目])/);
+  if (m) {
+    const da = Number(m[2]);
+    if (da >= 1 && da <= 31) {
+      let d = new Date(ty, tm - 1, da);
+      if (ymd(d) < today) d = new Date(ty, tm, da);
+      return { date: ymd(d), rest: cut(m.index + m[1].length, m[0].length - m[1].length) };
+    }
+  }
+  return { date: null, rest: s.trim() };
+}
+
+// 文の中のリンクを取り出す
+export function splitUrl(text) {
+  const m = String(text ?? '').match(/https?:\/\/[^\s　]+/);
+  if (!m) return { url: null, rest: String(text ?? '').trim() };
+  return { url: m[0], rest: String(text).replace(m[0], ' ').replace(/[\s　]+/g, ' ').trim() };
+}

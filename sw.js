@@ -4,7 +4,7 @@
 // ・アプリ自身のファイル … ネット優先（つながっていれば必ず最新。届かないときだけ端末の控えを使う）
 //   ※ 前の版は「控え優先」だったため、ファイルごとに新旧が混ざって、相手の端末が古い版のまま止まることがあった
 // ・ライブラリ(esm.sh)・フォント … 控え優先（版つきのURLなので中身が変わらない）
-const CACHE_NAME = 'matane-v9';
+const CACHE_NAME = 'matane-v10';
 const APP_SHELL = [
   './',
   './index.html',
@@ -36,6 +36,7 @@ const APP_SHELL = [
   './src/lib/share.js',
   './src/lib/store.js',
   './src/lib/update.js',
+  './src/ui/QuickAdd.js',
   './src/main.js',
   './src/ui/App.js',
   './src/ui/BookAdd.js',
